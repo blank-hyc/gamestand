@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>極速駭客：降速平衡版</title>
+    <style>
+        :root { 
+            --neon-green: #00ff00; 
+            --neon-red: #ff0055; 
+            --neon-blue: #00d9ff;
+            --bg: #050508; 
+        }
+        body { margin: 0; background: var(--bg); color: #fff; font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif; overflow: hidden; }
+        
+        .screen { display: none; height: 100vh; flex-direction: column; align-items: center; justify-content: center; padding: 20px; box-sizing: border-box; position: relative; }
+        .active { display: flex; }
+
+        .hud { position: absolute; top: 20px; width: 90%; display: flex; justify-content: space-between; font-size: 1.2rem; z-index: 100; }
+        .lives { color: var(--neon-red); letter-spacing: 5px; }
+
+        .btn { background: none; border: 2px solid var(--neon-green); color: var(--neon-green); padding: 15px 40px; font-size: 1.2rem; cursor: pointer; transition: 0.2s; margin-top: 20px; box-shadow: 0 0 10px var(--neon-green); }
+        .btn:active { background: var(--neon-green); color: #000; }
+
+        /* LV1: 隨機點擊 */
+        #lv1-container { width: 100%; height: 60vh; position: relative; background: rgba(255,255,255,0.05); border: 1px solid #333; overflow: hidden; border-radius: 10px; }
+        .dot { width: 50px; height: 50px; background: var(--neon-green); border-radius: 50%; position: absolute; cursor: pointer; box-shadow: 0 0 15px var(--neon-green); animation: pulse 0.5s infinite alternate; }
+
+        /* LV2: 序列記憶 */
+        .pad-grid { display: grid; grid-template-columns: repeat(2, 120px); gap: 15px; }
+        .pad { width: 120px; height: 120px; border: 2px solid #333; border-radius: 10px; cursor: pointer; }
+        .pad.flash { background: white !important; box-shadow: 0 0 30px white; }
+
+        /* LV3: 極速躲避 */
+        #canvas-container { width: 300px; height: 400px; background: #111; border: 2px solid #333; position: relative; overflow: hidden; }
+        .player { width: 40px; height: 10px; background: var(--neon-blue); position: absolute; bottom: 10px; left: 130px; box-shadow: 0 0 10px var(--neon-blue); transition: left 0.1s ease-out; }
+        .obj { position: absolute; border-radius: 50%; }
+
+        h1, h2 { text-transform: uppercase; letter-spacing: 3px; margin: 10px 0; }
+        .msg { color: var(--neon-red); height: 20px; margin-bottom: 10px; }
+        .kb-hint { font-size: 0.8rem; color: #888; margin-top: 10px; }
+
+        @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.1); } }
+        @keyframes shake { 0% { left: 0; } 25% { left: 5px; } 50% { left: -5px; } 75% { left: 5px; } 100% { left: 0; } }
+        .shake { animation: shake 0.2s; }
+    </style>
+</head>
+<body>
+
+    <div id="hud" class="hud" style="display: none;">
+        <div id="stage-name">STAGE: 1</div>
+        <div class="lives" id="lives-display">❤❤❤</div>
+    </div>
+
+    <div id="sc-start" class="screen active">
+        <h1 style="font-size: 3rem; color: var(--neon-green);">FAST HACK v2.2</h1>
+        <p>系統入侵挑戰 (支援鍵盤操作)</p>
+        <button class="btn" onclick="initGame()">開始任務</button>
+    </div>
+
+    <div id="sc-lv1" class="screen">
+        <h2>LV.1 訊號攔截</h2>
+        <p>點擊 15 個綠色圓點</p>
+        <div class="msg" id="lv1-msg"></div>
+        <div id="lv1-container"></div>
+        <p>進度: <span id="lv1-count">0</span> / 15</p>
+    </div>
+
+    <div id="sc-lv2" class="screen">
+        <h2>LV.2 核心重組</h2>
+        <p>觀察並重複發光的序列</p>
+        <div class="msg" id="lv2-msg"></div>
+        <div class="pad-grid">
+            <div class="pad" id="pad-0" style="background: #ff5555;" onclick="userClickPad(0)"></div>
+            <div class="pad" id="pad-1" style="background: #55ff55;" onclick="userClickPad(1)"></div>
+            <div class="pad" id="pad-2" style="background: #5555ff;" onclick="userClickPad(2)"></div>
+            <div class="pad" id="pad-3" style="background: #ffff55;" onclick="userClickPad(3)"></div>
+        </div>
+        <p>回合: <span id="lv2-round">1</span> / 3</p>
+    </div>
+
+    <div id="sc-lv3" class="screen">
+        <h2>LV.3 數據同步</h2>
+        <p>閃避紅色，接住藍色</p>
+        <div id="canvas-container">
+            <div id="player" class="player"></div>
+        </div>
+        <p class="kb-hint">支援鍵盤：方向鍵 ← → 或 A / D 鍵</p>
+        <div style="display:flex; gap:20px; margin-top:10px;">
+            <button class="btn" onmousedown="movePlayer(-30)">左</button>
+            <button class="btn" onmousedown="movePlayer(30)">右</button>
+        </div>
+        <p>同步率: <span id="sync-score">0</span>%</p>
+    </div>
+
+    <div id="sc-win" class="screen">
+        <h1 style="color: var(--neon-green);">SUCCESS</h1>
+        <p>系統已被完整控制</p>
+        <button class="btn" onclick="location.reload()">重新開始</button>
+    </div>
+
+    <div id="sc-fail" class="screen">
+        <h1 style="color: var(--neon-red);">MISSION FAILED</h1>
+        <p>登出倒數中...</p>
+        <button class="btn" onclick="location.reload()">重新啟動</button>
+    </div>
+
+    <script>
+        let lives = 3;
+        let gameActive = false;
+        let playerX = 130;
+
+        // --- 鍵盤監聽功能 ---
+        window.addEventListener('keydown', (e) => {
+            if (document.getElementById('sc-lv3').classList.contains('active')) {
+                if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') movePlayer(-25);
+                if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') movePlayer(25);
+            }
+        });
+
+        function updateLivesDisplay() {
+            const display = document.getElementById('lives-display');
+            display.innerText = "❤".repeat(lives);
+            if (lives <= 0) endGame(false);
+        }
+
+        function loseLife() {
+            lives--;
+            updateLivesDisplay();
+            document.body.classList.add('shake');
+            setTimeout(() => document.body.classList.remove('shake'), 200);
+        }
+
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            if(id.startsWith('sc-lv')) document.getElementById('hud').style.display = 'flex';
+        }
+
+        function initGame() {
+            lives = 3;
+            updateLivesDisplay();
+            startLv1();
+        }
+
+        function endGame(isWin) {
+            gameActive = false;
+            document.getElementById('hud').style.display = 'none';
+            showScreen(isWin ? 'sc-win' : 'sc-fail');
+        }
+
+        // --- LV.1 隨機點擊 ---
+        function startLv1() {
+            showScreen('sc-lv1');
+            document.getElementById('stage-name').innerText = "STAGE: 1";
+            let hits = 0;
+            const container = document.getElementById('lv1-container');
+            
+            const lv1Timer = setInterval(() => {
+                if(hits >= 15 || lives <= 0) { clearInterval(lv1Timer); return; }
+                
+                const dot = document.createElement('div');
+                dot.className = 'dot';
+                dot.style.left = Math.random() * (container.clientWidth - 50) + 'px';
+                dot.style.top = Math.random() * (container.clientHeight - 50) + 'px';
+                
+                let clicked = false;
+                dot.onclick = () => {
+                    clicked = true;
+                    hits++;
+                    document.getElementById('lv1-count').innerText = hits;
+                    dot.remove();
+                    if(hits >= 15) setTimeout(startLv2, 500);
+                };
+                container.appendChild(dot);
+                
+                setTimeout(() => {
+                    if(!clicked && document.getElementById('sc-lv1').classList.contains('active')) {
+                        dot.remove();
+                        loseLife();
+                    }
+                }, 1100);
+            }, 1300);
+        }
+
+        // --- LV.2 序列記憶 ---
+        let sequence = [], userSequence = [], round = 1;
+        function startLv2() {
+            showScreen('sc-lv2');
+            document.getElementById('stage-name').innerText = "STAGE: 2";
+            nextRound();
+        }
+
+        function nextRound() {
+            userSequence = [];
+            sequence = [];
+            document.getElementById('lv2-round').innerText = round;
+            for(let i=0; i < round + 2; i++) sequence.push(Math.floor(Math.random()*4));
+            playSequence();
+        }
+
+        async function playSequence() {
+            gameActive = false;
+            for(let id of sequence) {
+                await new Promise(r => setTimeout(r, 600));
+                flashPad(id);
+            }
+            gameActive = true;
+        }
+
+        function flashPad(id) {
+            const pad = document.getElementById('pad-' + id);
+            pad.classList.add('flash');
+            setTimeout(() => pad.classList.remove('flash'), 300);
+        }
+
+        function userClickPad(id) {
+            if(!gameActive) return;
+            flashPad(id);
+            userSequence.push(id);
+            if(userSequence[userSequence.length-1] !== sequence[userSequence.length-1]) {
+                loseLife();
+                nextRound();
+                return;
+            }
+            if(userSequence.length === sequence.length) {
+                if(round >= 3) setTimeout(startLv3, 500);
+                else { round++; setTimeout(nextRound, 800); }
+            }
+        }
+
+        // --- LV.3 極速躲避 (降速平衡版) ---
+        function movePlayer(dir) {
+            playerX += dir;
+            if(playerX < 0) playerX = 0;
+            if(playerX > 260) playerX = 260;
+            document.getElementById('player').style.left = playerX + 'px';
+        }
+
+        function startLv3() {
+            showScreen('sc-lv3');
+            document.getElementById('stage-name').innerText = "STAGE: 3";
+            const container = document.getElementById('canvas-container');
+            let sync = 0;
+
+            const spawnInterval = setInterval(() => {
+                if(lives <= 0 || sync >= 100) { clearInterval(spawnInterval); return; }
+
+                const obj = document.createElement('div');
+                const isVirus = Math.random() > 0.45; 
+                obj.className = 'obj';
+                obj.style.width = '18px';
+                obj.style.height = '18px';
+                obj.style.left = Math.random() * 280 + 'px';
+                obj.style.top = '0px';
+                obj.style.background = isVirus ? 'var(--neon-red)' : 'var(--neon-blue)';
+                container.appendChild(obj);
+
+                let pos = 0;
+                // 【修改點 1】基礎掉落速度從 7 降為 4，且隨進度增加的幅度也變小 (sync/25)
+                const speed = 4 + (sync/25); 
+                const fall = setInterval(() => {
+                    pos += speed;
+                    obj.style.top = pos + 'px';
+                    if(pos > 380) {
+                        const ox = parseInt(obj.style.left);
+                        if(ox > playerX - 15 && ox < playerX + 35) {
+                            if(isVirus) { loseLife(); sync = Math.max(0, sync - 10); }
+                            else { sync += 10; }
+                            document.getElementById('sync-score').innerText = sync;
+                            if(sync >= 100) endGame(true);
+                        }
+                        clearInterval(fall);
+                        obj.remove();
+                    }
+                }, 30);
+            // 【修改點 2】生成間隔從 550ms 延長至 800ms，畫面上的球會少一點
+            }, 800);
+        }
+    </script>
+</body>
+</html>
